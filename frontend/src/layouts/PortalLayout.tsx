@@ -1,7 +1,7 @@
 import { useState, type ComponentType } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { LogOut, Menu, X } from 'lucide-react';
-import { useAuth } from '../auth/AuthContext';
+import { getDefaultRouteForUser, useAuth } from '../auth/AuthContext';
 
 export interface PortalNavItem {
   to: string;
@@ -22,10 +22,10 @@ export default function PortalLayout({
   const { user, signOut } = useAuth();
   const navigate = useNavigate();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const homeRoute = user ? getDefaultRouteForUser(user) : (navItems[0]?.to ?? '/');
 
   async function handleSignOut() {
-    await signOut();
-    navigate('/login', { replace: true });
+    await signOut(() => navigate('/', { replace: true }));
   }
 
   const sidebarContent = (
@@ -33,7 +33,11 @@ export default function PortalLayout({
       <div>
         <div className="flex items-center justify-between border-b border-[#E2E8F0] px-5 py-4">
           <div className="min-w-0">
-            <Link to="/" className="block text-base font-bold tracking-tight text-[#0F172A]">
+            <Link
+              to={homeRoute}
+              onClick={() => setDrawerOpen(false)}
+              className="block text-base font-bold tracking-tight text-[#0F172A]"
+            >
               ProcureVN
             </Link>
             <p className="mt-0.5 truncate text-[11px] font-medium text-[#64748B]">
@@ -127,7 +131,9 @@ export default function PortalLayout({
             >
               <Menu className="h-5 w-5" aria-hidden="true" />
             </button>
-            <span className="text-sm font-bold text-[#0F172A]">ProcureVN · {portalLabel}</span>
+            <Link to={homeRoute} className="text-sm font-bold text-[#0F172A]">
+              ProcureVN · {portalLabel}
+            </Link>
           </div>
         </header>
 

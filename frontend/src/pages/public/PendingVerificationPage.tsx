@@ -79,8 +79,7 @@ export default function PendingVerificationPage() {
   }
 
   async function handleSignOut() {
-    await signOut();
-    navigate('/login', { replace: true });
+    await signOut(() => navigate('/', { replace: true }));
   }
 
   const description =
@@ -90,7 +89,10 @@ export default function PendingVerificationPage() {
     <div className="min-h-screen bg-[#F8FAFC] px-4 py-10 font-sans text-[#0F172A]">
       <div className="mx-auto max-w-[600px]">
         <div className="mb-6 flex items-center justify-between">
-          <Link to="/" className="text-lg font-bold tracking-tight text-[#0F172A]">
+          <Link
+            to={getDefaultRouteForUser(user)}
+            className="text-lg font-bold tracking-tight text-[#0F172A]"
+          >
             ProcureVN
           </Link>
           <button

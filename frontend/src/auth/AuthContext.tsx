@@ -8,7 +8,7 @@ interface AuthContextValue {
   loading: boolean;
   loginWithSession: (session: AuthResponse) => void;
   refreshUser: () => Promise<UserProfile | null>;
-  signOut: () => Promise<void>;
+  signOut: (onComplete?: () => void) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -82,7 +82,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setLoading(false);
   }, []);
 
-  const signOut = useCallback(async () => {
+  const signOut = useCallback(async (onComplete?: () => void) => {
     try {
       if (getStoredToken()) {
         await logoutApi();
@@ -91,6 +91,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Clear local session even if the server token is already expired or invalid.
     } finally {
       clearStoredToken();
+      onComplete?.();
       setUser(null);
     }
   }, []);

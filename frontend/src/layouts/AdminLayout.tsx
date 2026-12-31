@@ -15,8 +15,7 @@ export default function AdminLayout() {
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   async function handleSignOut() {
-    await signOut();
-    navigate('/login', { replace: true });
+    await signOut(() => navigate('/', { replace: true }));
   }
 
   const sidebarContent = (
@@ -24,7 +23,11 @@ export default function AdminLayout() {
       <div>
         <div className="flex items-center justify-between border-b border-[#E2E8F0] px-5 py-4">
           <div className="flex items-center gap-2">
-            <Link to="/" className="text-base font-bold tracking-tight text-[#0F172A]">
+            <Link
+              to="/admin"
+              onClick={() => setDrawerOpen(false)}
+              className="text-base font-bold tracking-tight text-[#0F172A]"
+            >
               ProcureVN
             </Link>
             <span className="rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 text-[11px] font-medium text-[#64748B]">
@@ -117,7 +120,9 @@ export default function AdminLayout() {
             >
               <Menu className="h-5 w-5" aria-hidden="true" />
             </button>
-            <span className="text-sm font-bold text-[#0F172A]">ProcureVN · Admin</span>
+            <Link to="/admin" className="text-sm font-bold text-[#0F172A]">
+              ProcureVN · Admin
+            </Link>
           </div>
         </header>
 
