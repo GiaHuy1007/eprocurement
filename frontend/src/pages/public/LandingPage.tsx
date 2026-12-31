@@ -1,7 +1,16 @@
-import { useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type TouchEvent,
+} from 'react';
 import { Link } from 'react-router-dom';
 import {
   Building2,
+  ChevronLeft,
+  ChevronRight,
   History,
   Lock,
   Menu,
@@ -9,6 +18,87 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-react';
+
+type HeroCta =
+  | { label: string; to: string; href?: never }
+  | { label: string; href: string; to?: never };
+
+interface HeroSlide {
+  image: string;
+  alt: string;
+  badge: string;
+  title: string;
+  description: string;
+  primaryCta: HeroCta;
+  secondaryCta: HeroCta;
+}
+
+const HERO_SLIDES: HeroSlide[] = [
+  {
+    image: '/banners/hero-slide-1.jpg',
+    alt: 'Trung tâm điều hành chuỗi cung ứng và hậu cần hiện đại',
+    badge: 'Nền tảng thu mua B2B',
+    title: 'Số hóa trọn quy trình thu mua B2B — minh bạch và bảo mật',
+    description:
+      'Kết nối Doanh nghiệp mua (Buyer) và Nhà cung cấp (Supplier) trên một nền tảng thống nhất, từ bước tạo RFQ, nhận báo giá kín đến phê duyệt và phát hành PO.',
+    primaryCta: { label: 'Đăng ký Buyer', to: '/register?role=buyer' },
+    secondaryCta: { label: 'Đăng ký Supplier', to: '/register?role=supplier' },
+  },
+  {
+    image: '/banners/hero-slide-2.jpg',
+    alt: 'Không gian kiến trúc doanh nghiệp kính hiện đại biểu trưng cho bảo mật',
+    badge: 'Bảo mật & Phân quyền',
+    title: 'Báo giá kín tuyệt đối, phân quyền 3 vai trò rành mạch',
+    description:
+      'Mỗi Supplier chỉ xem RFQ được mời và báo giá của chính mình. Tài khoản doanh nghiệp phải được Admin xác minh trước khi truy cập dữ liệu nghiệp vụ.',
+    primaryCta: { label: 'Xem lợi ích bảo mật', href: '#loi-ich' },
+    secondaryCta: { label: 'Đăng nhập hệ thống', to: '/login' },
+  },
+  {
+    image: '/banners/hero-slide-3.jpg',
+    alt: 'Hệ thống kệ kho công nghiệp và thùng carton gọn gàng',
+    badge: 'Phê duyệt & Đơn hàng',
+    title: 'So sánh báo giá trực quan, phát hành và theo dõi PO tập trung',
+    description:
+      'Đối chiếu đơn giá, thời gian giao hàng và điều khoản thanh toán rõ ràng, lưu vết đầy đủ từ trình duyệt nội bộ đến khi hoàn tất đơn hàng.',
+    primaryCta: { label: 'Xem quy trình 4 bước', href: '#quy-trinh' },
+    secondaryCta: { label: 'Hướng dẫn bắt đầu', href: '#huong-dan' },
+  },
+];
+
+const AUTO_SLIDE_INTERVAL_MS = 5000;
+const SLIDE_TRANSITION_MS = 850;
+const SWIPE_THRESHOLD_PX = 40;
+
+const EXTENDED_SLIDES: Array<{
+  slide: HeroSlide;
+  originalIndex: number;
+  isClone: boolean;
+  key: string;
+}> = [
+  {
+    slide: HERO_SLIDES[HERO_SLIDES.length - 1],
+    originalIndex: HERO_SLIDES.length - 1,
+    isClone: true,
+    key: 'clone-start',
+  },
+  ...HERO_SLIDES.map((slide, i) => ({
+    slide,
+    originalIndex: i,
+    isClone: false,
+    key: slide.image,
+  })),
+  {
+    slide: HERO_SLIDES[0],
+    originalIndex: 0,
+    isClone: true,
+    key: 'clone-end',
+  },
+];
+
+function easeInOutCubic(t: number): number {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
 
 const NAV_ITEMS = [
   { href: '#quy-trinh', label: 'Quy trình' },
@@ -88,11 +178,231 @@ const QUICK_GUIDE = [
 
 export default function LandingPage() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [trackIndex, setTrackIndex] = useState(1);
+  const [isTransitioning, setIsTransitioning] = useState(true);
+  const [isPaused, setIsPaused] = useState(false);
+  const [isDocumentHidden, setIsDocumentHidden] = useState(
+    () => typeof document !== 'undefined' && document.hidden,
+  );
+  const touchStartXRef = useRef<number | null>(null);
+  const headerBarRef = useRef<HTMLDivElement | null>(null);
+  const scrollCleanupRef = useRef<(() => void) | null>(null);
+
+  const slideCount = HERO_SLIDES.length;
+  const activeSlide = (((trackIndex - 1) % slideCount) + slideCount) % slideCount;
+
+  const scrollToSection = useCallback((hash: string) => {
+    const id = hash.replace(/^#/, '');
+    if (!id) {
+      return;
+    }
+    const target = document.getElementById(id);
+    if (!target) {
+      return;
+    }
+
+    scrollCleanupRef.current?.();
+
+    const headerHeight = headerBarRef.current?.getBoundingClientRect().height ?? 72;
+    const maxScrollY = Math.max(
+      0,
+      document.documentElement.scrollHeight - window.innerHeight,
+    );
+    const rawTargetY = target.getBoundingClientRect().top + window.scrollY - headerHeight;
+    const targetY = Math.max(0, Math.min(rawTargetY, maxScrollY));
+
+    window.history.replaceState(null, '', `#${id}`);
+
+    const startY = window.scrollY;
+    const distance = targetY - startY;
+    if (Math.abs(distance) < 2) {
+      return;
+    }
+
+    const duration = Math.min(900, Math.max(450, Math.abs(distance) * 0.45));
+    const startTime = performance.now();
+    let rafId = 0;
+
+    const cleanup = () => {
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      window.removeEventListener('wheel', cleanup);
+      window.removeEventListener('touchstart', cleanup);
+      window.removeEventListener('mousedown', cleanup);
+      window.removeEventListener('keydown', cleanup);
+      if (scrollCleanupRef.current === cleanup) {
+        scrollCleanupRef.current = null;
+      }
+    };
+
+    window.addEventListener('wheel', cleanup, { passive: true });
+    window.addEventListener('touchstart', cleanup, { passive: true });
+    window.addEventListener('mousedown', cleanup, { passive: true });
+    window.addEventListener('keydown', cleanup, { passive: true });
+    scrollCleanupRef.current = cleanup;
+
+    const step = (now: number) => {
+      const elapsed = now - startTime;
+      const progress = Math.min(1, elapsed / duration);
+      window.scrollTo({
+        top: startY + distance * easeInOutCubic(progress),
+        behavior: 'instant',
+      });
+      if (progress < 1) {
+        rafId = window.requestAnimationFrame(step);
+      } else {
+        cleanup();
+      }
+    };
+
+    rafId = window.requestAnimationFrame(step);
+  }, []);
+
+  const handleAnchorClick = (e: MouseEvent<HTMLAnchorElement>, href: string) => {
+    if (!href.startsWith('#')) {
+      return;
+    }
+    e.preventDefault();
+    setMenuOpen(false);
+    scrollToSection(href);
+  };
+
+  useEffect(() => {
+    const initialHash = window.location.hash;
+    let rafId = 0;
+    if (initialHash) {
+      rafId = window.requestAnimationFrame(() => {
+        scrollToSection(initialHash);
+      });
+    }
+    return () => {
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+      }
+      scrollCleanupRef.current?.();
+    };
+  }, [scrollToSection]);
+
+  useEffect(() => {
+    const onVisibilityChange = () => setIsDocumentHidden(document.hidden);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+  }, []);
+
+  const snapIfClone = useCallback(() => {
+    if (trackIndex === 0) {
+      setIsTransitioning(false);
+      setTrackIndex(slideCount);
+    } else if (trackIndex === slideCount + 1) {
+      setIsTransitioning(false);
+      setTrackIndex(1);
+    }
+  }, [trackIndex, slideCount]);
+
+  useEffect(() => {
+    if (trackIndex !== 0 && trackIndex !== slideCount + 1) {
+      return;
+    }
+    const timer = window.setTimeout(snapIfClone, SLIDE_TRANSITION_MS + 100);
+    return () => window.clearTimeout(timer);
+  }, [trackIndex, slideCount, snapIfClone]);
+
+  useEffect(() => {
+    if (isTransitioning) {
+      return;
+    }
+    let raf2 = 0;
+    const raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(() => {
+        setIsTransitioning(true);
+      });
+    });
+    return () => {
+      window.cancelAnimationFrame(raf1);
+      if (raf2) {
+        window.cancelAnimationFrame(raf2);
+      }
+    };
+  }, [isTransitioning]);
+
+  const stepSlide = (delta: 1 | -1) => {
+    if (trackIndex === 0 || trackIndex === slideCount + 1) {
+      return;
+    }
+    const next = trackIndex + delta;
+    if (next < 0 || next > slideCount + 1) {
+      return;
+    }
+    setIsTransitioning(true);
+    setTrackIndex(next);
+  };
+
+  const goToDot = (index: number) => {
+    setIsTransitioning(true);
+    setTrackIndex(index + 1);
+  };
+
+  useEffect(() => {
+    if (isPaused || isDocumentHidden || !isTransitioning) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setTrackIndex((current) => (current >= slideCount + 1 ? current : current + 1));
+    }, AUTO_SLIDE_INTERVAL_MS);
+    return () => window.clearInterval(timer);
+  }, [isPaused, isDocumentHidden, isTransitioning, slideCount, activeSlide]);
+
+  const handleTouchStart = (e: TouchEvent<HTMLElement>) => {
+    touchStartXRef.current = e.touches[0]?.clientX ?? null;
+  };
+
+  const handleTouchEnd = (e: TouchEvent<HTMLElement>) => {
+    const startX = touchStartXRef.current;
+    touchStartXRef.current = null;
+    if (startX === null) {
+      return;
+    }
+    const endX = e.changedTouches[0]?.clientX;
+    if (endX === undefined) {
+      return;
+    }
+    const delta = endX - startX;
+    if (Math.abs(delta) < SWIPE_THRESHOLD_PX) {
+      return;
+    }
+    stepSlide(delta < 0 ? 1 : -1);
+  };
+
+  const renderCta = (cta: HeroCta, className: string, tabIndex: number) => {
+    if (cta.to !== undefined) {
+      return (
+        <Link to={cta.to} tabIndex={tabIndex} className={className}>
+          {cta.label}
+        </Link>
+      );
+    }
+    const { href } = cta;
+    return (
+      <a
+        href={href}
+        tabIndex={tabIndex}
+        onClick={(e) => handleAnchorClick(e, href)}
+        className={className}
+      >
+        {cta.label}
+      </a>
+    );
+  };
 
   return (
     <div className="min-h-screen bg-[#FFFFFF] font-sans text-[#0F172A]">
       <header className="sticky top-0 z-30 border-b border-[#E2E8F0] bg-[#FFFFFF]">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-4 sm:px-8">
+        <div
+          ref={headerBarRef}
+          className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-4 sm:px-8"
+        >
           <Link to="/" className="text-lg font-bold tracking-tight text-[#0F172A]">
             ProcureVN
           </Link>
@@ -102,6 +412,7 @@ export default function LandingPage() {
               <a
                 key={item.href}
                 href={item.href}
+                onClick={(e) => handleAnchorClick(e, item.href)}
                 className="text-sm font-medium text-[#64748B] transition-colors hover:text-[#0F172A]"
               >
                 {item.label}
@@ -146,7 +457,7 @@ export default function LandingPage() {
                 <a
                   key={item.href}
                   href={item.href}
-                  onClick={() => setMenuOpen(false)}
+                  onClick={(e) => handleAnchorClick(e, item.href)}
                   className="py-1 text-sm font-medium text-[#0F172A]"
                 >
                   {item.label}
@@ -174,19 +485,155 @@ export default function LandingPage() {
       </header>
 
       <main>
-        <section className="mx-auto max-w-6xl px-5 pb-16 pt-16 sm:px-8 sm:pt-20">
-          <div className="mx-auto max-w-3xl text-center">
-            <h1 className="text-3xl font-bold leading-tight tracking-tight text-[#0F172A] sm:text-5xl">
-              Số hóa trọn quy trình thu mua B2B — minh bạch và bảo mật
-            </h1>
-            <p className="mx-auto mt-5 max-w-2xl text-base leading-relaxed text-[#64748B] sm:text-lg">
-              Kết nối Doanh nghiệp mua (Buyer) và Nhà cung cấp (Supplier) trên một nền
-              tảng thống nhất, từ bước tạo yêu cầu báo giá (RFQ), tiếp nhận báo giá kín
-              đến phê duyệt và phát hành đơn đặt hàng (PO).
-            </p>
+        <section
+          aria-roledescription="carousel"
+          aria-label="Điểm nổi bật ProcureVN"
+          aria-live="off"
+          onMouseEnter={() => setIsPaused(true)}
+          onMouseLeave={() => setIsPaused(false)}
+          onFocus={() => setIsPaused(true)}
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+              setIsPaused(false);
+            }
+          }}
+          onTouchStart={handleTouchStart}
+          onTouchEnd={handleTouchEnd}
+          className="relative overflow-hidden bg-[#0F172A]"
+        >
+          <div
+            className="flex will-change-transform"
+            style={{
+              transform: `translate3d(-${trackIndex * 100}%, 0, 0)`,
+              transition: isTransitioning
+                ? `transform ${SLIDE_TRANSITION_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`
+                : 'none',
+            }}
+            onTransitionEnd={(e) => {
+              if (e.target === e.currentTarget && e.propertyName === 'transform') {
+                snapIfClone();
+              }
+            }}
+          >
+            {EXTENDED_SLIDES.map((item) => {
+              const { slide } = item;
+              const isVisualActive = item.originalIndex === activeSlide;
+              const tabIndex = !item.isClone && isVisualActive ? 0 : -1;
+              return (
+                <div
+                  key={item.key}
+                  aria-hidden={item.isClone || !isVisualActive}
+                  className="relative flex min-h-[460px] w-full shrink-0 items-center overflow-hidden sm:min-h-[520px]"
+                >
+                  <img
+                    src={slide.image}
+                    alt={slide.alt}
+                    loading={item.originalIndex === 0 ? 'eager' : 'lazy'}
+                    className={`absolute inset-0 h-full w-full object-cover transition-transform duration-1000 ease-out ${
+                      isVisualActive ? 'scale-100' : 'scale-105'
+                    }`}
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-0 bg-gradient-to-r from-[#0F172A]/90 via-[#0F172A]/70 to-[#0F172A]/30"
+                  />
+                  <div className="relative z-10 mx-auto w-full max-w-6xl px-12 py-16 sm:px-16 sm:py-20">
+                    <div
+                      className={`max-w-2xl transition-all duration-700 ease-out ${
+                        isVisualActive ? 'translate-y-0 opacity-100' : 'translate-y-3 opacity-0'
+                      }`}
+                    >
+                      <span className="inline-flex items-center rounded-full border border-white/25 bg-[#0F172A]/50 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-white">
+                        {slide.badge}
+                      </span>
+                      {!item.isClone && item.originalIndex === 0 ? (
+                        <h1 className="mt-4 text-3xl font-bold leading-tight tracking-tight text-white sm:text-5xl">
+                          {slide.title}
+                        </h1>
+                      ) : (
+                        <h2 className="mt-4 text-3xl font-bold leading-tight tracking-tight text-white sm:text-5xl">
+                          {slide.title}
+                        </h2>
+                      )}
+                      <p className="mt-4 max-w-xl text-base leading-relaxed text-[#E2E8F0] sm:text-lg">
+                        {slide.description}
+                      </p>
+                      <div className="mt-8 flex flex-wrap items-center gap-3">
+                        {renderCta(
+                          slide.primaryCta,
+                          'rounded-lg bg-[#2563EB] px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#1D4ED8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white',
+                          tabIndex,
+                        )}
+                        {renderCta(
+                          slide.secondaryCta,
+                          'rounded-lg border border-white/40 bg-white/10 px-5 py-2.5 text-sm font-medium text-white backdrop-blur-xs transition-colors hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white',
+                          tabIndex,
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
           </div>
 
-          <div className="mx-auto mt-12 grid max-w-4xl grid-cols-1 gap-6 md:grid-cols-2">
+          <button
+            type="button"
+            aria-label="Slide trước"
+            onClick={() => stepSlide(-1)}
+            className="absolute left-3 top-1/2 z-20 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-white/25 bg-[#0F172A]/60 text-white transition-colors hover:bg-[#0F172A]/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:left-5 sm:h-10 sm:w-10"
+          >
+            <ChevronLeft className="h-5 w-5" aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
+            aria-label="Slide tiếp theo"
+            onClick={() => stepSlide(1)}
+            className="absolute right-3 top-1/2 z-20 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-white/25 bg-[#0F172A]/60 text-white transition-colors hover:bg-[#0F172A]/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:right-5 sm:h-10 sm:w-10"
+          >
+            <ChevronRight className="h-5 w-5" aria-hidden="true" />
+          </button>
+
+          <div
+            className="absolute bottom-5 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2"
+            role="group"
+            aria-label="Chọn slide"
+          >
+            {HERO_SLIDES.map((slide, index) => {
+              const isActive = index === activeSlide;
+              return (
+                <button
+                  key={slide.image}
+                  type="button"
+                  aria-label={`Chuyển tới slide ${index + 1}`}
+                  aria-current={isActive ? 'true' : undefined}
+                  onClick={() => goToDot(index)}
+                  className={`h-2.5 rounded-full transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
+                    isActive ? 'w-8 bg-[#2563EB]' : 'w-2.5 bg-white/50 hover:bg-white/80'
+                  }`}
+                />
+              );
+            })}
+          </div>
+
+          <div
+            aria-hidden="true"
+            className="absolute inset-x-0 bottom-0 z-20 h-0.5 bg-white/15"
+          >
+            <div
+              key={activeSlide}
+              className="h-full origin-left bg-[#2563EB]"
+              style={{
+                animation: `hero-progress ${AUTO_SLIDE_INTERVAL_MS}ms linear forwards`,
+                animationPlayState: isPaused || isDocumentHidden ? 'paused' : 'running',
+              }}
+            />
+          </div>
+        </section>
+
+        <section className="mx-auto max-w-5xl px-5 py-12 sm:px-8 sm:py-16">
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
             <div className="flex flex-col justify-between rounded-lg border border-[#E2E8F0] bg-[#FFFFFF] p-7">
               <div>
                 <div className="flex items-center justify-between">
@@ -255,7 +702,7 @@ export default function LandingPage() {
 
         <section
           id="quy-trinh"
-          className="border-y border-[#E2E8F0] bg-[#F8FAFC] py-16 sm:py-20"
+          className="scroll-mt-20 border-y border-[#E2E8F0] bg-[#F8FAFC] py-16 sm:py-20"
         >
           <div className="mx-auto max-w-6xl px-5 sm:px-8">
             <h2 className="text-2xl font-bold tracking-tight text-[#0F172A] sm:text-3xl">
@@ -286,7 +733,7 @@ export default function LandingPage() {
           </div>
         </section>
 
-        <section id="loi-ich" className="bg-[#FFFFFF] py-16 sm:py-20">
+        <section id="loi-ich" className="scroll-mt-20 bg-[#FFFFFF] py-16 sm:py-20">
           <div className="mx-auto max-w-6xl px-5 sm:px-8">
             <h2 className="text-2xl font-bold tracking-tight text-[#0F172A] sm:text-3xl">
               3 trụ cột lợi ích cốt lõi
@@ -321,7 +768,7 @@ export default function LandingPage() {
 
         <section
           id="huong-dan"
-          className="border-t border-[#E2E8F0] bg-[#F8FAFC] py-16 sm:py-20"
+          className="scroll-mt-20 border-t border-[#E2E8F0] bg-[#F8FAFC] py-16 sm:py-20"
         >
           <div className="mx-auto max-w-6xl px-5 sm:px-8">
             <h2 className="text-2xl font-bold tracking-tight text-[#0F172A] sm:text-3xl">
@@ -353,7 +800,7 @@ export default function LandingPage() {
         </section>
       </main>
 
-      <footer id="ho-tro" className="border-t border-[#E2E8F0] bg-[#FFFFFF]">
+      <footer id="ho-tro" className="scroll-mt-20 border-t border-[#E2E8F0] bg-[#FFFFFF]">
         <div className="mx-auto flex max-w-6xl flex-col gap-6 px-5 py-10 sm:px-8 md:flex-row md:items-center md:justify-between">
           <div>
             <p className="text-base font-bold text-[#0F172A]">ProcureVN</p>
@@ -369,13 +816,25 @@ export default function LandingPage() {
           </div>
 
           <div className="flex flex-wrap gap-6 text-xs font-medium text-[#64748B]">
-            <a href="#quy-trinh" className="hover:text-[#0F172A]">
+            <a
+              href="#quy-trinh"
+              onClick={(e) => handleAnchorClick(e, '#quy-trinh')}
+              className="hover:text-[#0F172A]"
+            >
               Quy trình thu mua
             </a>
-            <a href="#loi-ich" className="hover:text-[#0F172A]">
+            <a
+              href="#loi-ich"
+              onClick={(e) => handleAnchorClick(e, '#loi-ich')}
+              className="hover:text-[#0F172A]"
+            >
               Lợi ích &amp; bảo mật
             </a>
-            <a href="#huong-dan" className="hover:text-[#0F172A]">
+            <a
+              href="#huong-dan"
+              onClick={(e) => handleAnchorClick(e, '#huong-dan')}
+              className="hover:text-[#0F172A]"
+            >
               Hướng dẫn sử dụng
             </a>
             <Link to="/login" className="hover:text-[#0F172A]">
