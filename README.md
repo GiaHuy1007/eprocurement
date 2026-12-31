@@ -27,6 +27,14 @@ Nền tảng thu mua B2B kết nối doanh nghiệp mua hàng (**Buyer**) với 
    ```
    - Giao diện: `http://localhost:5173`
 
+## Deploy miễn phí lên Render (Blueprint)
+1. Đăng nhập `https://dashboard.render.com` bằng tài khoản GitHub.
+2. Chọn **New + → Blueprint**, sau đó chọn repository `GiaHuy1007/eprocurement`.
+3. Nhấn **Apply** — Render tự động đọc [render.yaml](render.yaml), dựng PostgreSQL 16 (`procurevn-db`) và build [Dockerfile](Dockerfile) (gộp sẵn React + Spring Boot vào 1 service duy nhất tại region Singapore), đồng thời tự chạy Flyway (`V1__init_schema.sql`, `V2__seed_demo_data.sql`).
+4. Sau khi trạng thái chuyển **Live**, mở URL HTTPS do Render cấp để sử dụng hoặc gửi cho người không làm IT trải nghiệm trực tiếp.
+
+> **Lưu ý gói Free trên Render:** Service web tự ngủ sau 15 phút không có truy cập (mở lại cần chờ ~30–60 giây để khởi động); tệp đính kèm tải lên lưu tạm trong `/app/uploads` của container nên sẽ mất khi redeploy hoặc khởi động lại; database PostgreSQL gói Free lưu dữ liệu trong 30 ngày.
+
 ## Tài khoản mẫu (`V2__seed_demo_data.sql`)
 
 | Vai trò | Doanh nghiệp | Email | Mật khẩu | Trạng thái |

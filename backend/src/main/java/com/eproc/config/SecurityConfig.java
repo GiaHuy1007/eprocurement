@@ -63,6 +63,25 @@ public class SecurityConfig {
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/buyer/**").hasAnyRole("BUYER_STAFF", "BUYER_APPROVER", "BUYER_ADMIN")
                         .requestMatchers("/api/supplier/**").hasRole("SUPPLIER")
+                        .requestMatchers("/api/**").authenticated()
+                        .requestMatchers(HttpMethod.GET,
+                                "/",
+                                "/index.html",
+                                "/assets/**",
+                                "/banners/**",
+                                "/favicon.ico",
+                                "/login",
+                                "/register",
+                                "/forgot-password",
+                                "/reset-password",
+                                "/pending-verification",
+                                "/buyer",
+                                "/buyer/**",
+                                "/supplier",
+                                "/supplier/**",
+                                "/admin",
+                                "/admin/**"
+                        ).permitAll()
                         .anyRequest().authenticated()
                 )
                 .exceptionHandling(ex -> ex

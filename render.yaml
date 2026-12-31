@@ -1,0 +1,44 @@
+version: "1"
+
+databases:
+  - name: procurevn-db
+    plan: free
+    region: singapore
+    postgresMajorVersion: "16"
+
+services:
+  - type: web
+    name: procurevn
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    envVars:
+      - key: DB_HOST
+        fromDatabase:
+          name: procurevn-db
+          property: host
+      - key: DB_PORT
+        fromDatabase:
+          name: procurevn-db
+          property: port
+      - key: DB_NAME
+        fromDatabase:
+          name: procurevn-db
+          property: database
+      - key: DB_USERNAME
+        fromDatabase:
+          name: procurevn-db
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: procurevn-db
+          property: password
+      - key: JWT_SECRET
+        generateValue: true
+      - key: UPLOAD_DIR
+        value: /app/uploads
+      - key: SEED_ADMIN
+        value: "true"

@@ -1,13 +1,15 @@
 server:
-  port: 8080
+  port: ${PORT:8080}
 
 spring:
   application:
     name: e-procurement-backend
   datasource:
-    url: ${DB_URL:jdbc:postgresql://localhost:5432/eprocurement}
+    url: ${DB_URL:jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:eprocurement}}
     username: ${DB_USERNAME:eproc}
     password: ${DB_PASSWORD:eproc_dev_pass}
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX:5}
   jpa:
     open-in-view: false
     hibernate:
@@ -30,8 +32,8 @@ app:
     secret: ${JWT_SECRET:dev-only-eproc-jwt-secret-key-at-least-32-bytes-long-2026}
     expiration-seconds: ${JWT_EXPIRATION_SECONDS:86400}
   cors:
-    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
-  frontend-url: ${FRONTEND_URL:http://localhost:5173}
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:${RENDER_EXTERNAL_URL:http://localhost:5173}}
+  frontend-url: ${FRONTEND_URL:${RENDER_EXTERNAL_URL:http://localhost:5173}}
   storage:
     upload-dir: ${UPLOAD_DIR:./uploads}
   auth:
