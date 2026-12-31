@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: eproc-postgres
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: eprocurement
+      POSTGRES_USER: eproc
+      POSTGRES_PASSWORD: eproc_dev_pass
+    volumes:
+      - eproc_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U eproc -d eprocurement"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  eproc_pgdata:
